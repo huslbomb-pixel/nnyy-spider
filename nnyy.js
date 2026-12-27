@@ -33,7 +33,7 @@ export default class NNYy extends Spider {
         for (const m of imgs) {
             const tag = m[0];
 
-            const getAttr = (name) => {
+            const attr = name => {
                 const re = new RegExp(
                     "\\b" + name + "\\s*=\\s*[\"']([^\"']*)[\"']",
                     "i"
@@ -41,23 +41,28 @@ export default class NNYy extends Spider {
                 return (tag.match(re) || [])[1] || "";
             };
 
-            const name = getAttr("alt").trim();
+            const name = attr("alt").trim();
             const pic = (
-                getAttr("data-src") ||
-                getAttr("data-original") ||
-                getAttr("src")
+                attr("data-src") ||
+                attr("data-original") ||
+                attr("src")
             ).trim();
 
             if (!name || !pic || /努努影院|logo/i.test(name)) continue;
 
-            const idMatch = pic.match(/\/nnimg2\/(\d+)\.(?:jpg|jpeg|png|webp)/i);
-            if (!idMatch) continue;
+            const match = pic.match(
+                /\/nnimg2\/(\d+)\.(?:jpg|jpeg|png|webp)/i
+            );
 
-            const id = idMatch[1];
-            const detailUrl = "https://nnyy.in/" + path + "/" + id + ".html";
+            if (!match) continue;
+
+            const id = match[1];
+            const detailUrl =
+                "https://nnyy.in/" + path + "/" + id + ".html";
+
             const picUrl = /^https?:\/\//i.test(pic)
                 ? pic
-                : "https://nnyy.in" + (pic.startsWith("/") ? "" : "/") + pic;
+                : "https://nnyy.in" + pic;
 
             if (list.some(v => v.vod_id === detailUrl)) continue;
 
@@ -80,22 +85,41 @@ export default class NNYy extends Spider {
             const res = await this.net.req(url);
             const html = String(res.content || "");
 
-            const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-            const descMatch = html.match(
-                /<meta[^>]+(?:name|property)=["'](?:description|og:description)["'][^>]+content=["']([^"']*)["']/i
+            const clean = s => String(s || "")
+                .replace(/<script[\s\S]*?<\/script>/gi, "")
+                .replace(/<style[\s\S]*?<\/style>/gi, "")
+                .replace(/<[^>]+>/g, " ")
+                .replace(/&nbsp;|&#160;/gi, " ")
+                .replace(/&amp;/gi, "&")
+                .replace(/&quot;/gi, '"')
+                .replace(/&#39;|&apos;/gi, "'")
+                .replace(/&lt;/gi, "<")
+                .replace(/&gt;/gi, ">")
+                .replace(/\s+/g, " ")
+                .trim();
+
+            const text = clean(html);
+
+            const get = key => {
+                const re = new RegExp(
+                    key + "\\s*[:：]?\\s*([\\s\\S]*?)(?=导演\\s*[:：]|主演\\s*[:：]|类型\\s*[:：]|制片国家/地区\\s*[:：]|又名\\s*[:：]|剧情简介\\s*[:：]|$)",
+                    "i"
+                );
+                const m = text.match(re);
+                return m ? m[1].trim() : "";
+            };
+
+            const titleMatch = html.match(
+                /<title[^>]*>([\s\S]*?)<\/title>/i
             );
 
-            let name = titleMatch
-                ? titleMatch[1].replace(/<[^>]+>/g, "").trim()
-                : "努努影院影片";
-
-            name = name
-                .replace(/\s*[-_|]\s*努努影院.*/i, "")
-                .replace(/&amp;/g, "&");
-
-            const description = descMatch
-                ? descMatch[1].trim()
+            const title = titleMatch
+                ? clean(titleMatch[1]).replace(/\s*[-_|]\s*努努影院.*/i, "")
                 : "";
+
+            const introMatch = text.match(
+                /剧情简介\s*[:：]\s*([\s\S]*)$/i
+            );
 
             const num = url.match(/(\d+)\.html/i);
             const pic = num
@@ -104,9 +128,16 @@ export default class NNYy extends Spider {
 
             list.push({
                 vod_id: url,
-                vod_name: name,
+                vod_name: title,
                 vod_pic: pic,
-                vod_content: description,
+                vod_year: (text.match(/\((\d{4})\)/) || [])[1] || "",
+                vod_director: get("导演"),
+                vod_actor: get("主演"),
+                vod_area: get("制片国家/地区"),
+                vod_type: get("类型"),
+                vod_content: introMatch
+                    ? introMatch[1].trim()
+                    : "",
                 vod_play_from: "",
                 vod_play_url: ""
             });
