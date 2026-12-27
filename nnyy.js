@@ -25,7 +25,7 @@ function abs(url) {
 }
 
 function attr(html, name) {
-    const re = new RegExp(name + '\\s*=\\s*["\\']([^"\\']*)["\\']', "i");
+    const re = new RegExp(name + "\\s*=\\s*[\"']([^\"']*)[\"']", "i");
     const m = html.match(re);
     return m ? m[1] : "";
 }
