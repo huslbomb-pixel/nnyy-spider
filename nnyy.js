@@ -12,17 +12,13 @@ export default class NNYy extends Spider {
         };
     }
 
-    async categoryContent(tid, pg) {
-        const res = await this.net.req("https://nnyy.in/dianying/");
-        const html = String(res.content || "");
-
+    categoryContent(tid, pg) {
         return {
             list: [{
-                vod_id: "debug",
-                vod_name: "网页长度：" + html.length,
-                vod_remarks:
-                    "thumbnail数量：" + (html.match(/thumbnail/g) || []).length +
-                    "；img数量：" + (html.match(/<img/gi) || []).length
+                vod_id: "test",
+                vod_name: "分类接口测试成功",
+                vod_pic: "",
+                vod_remarks: "固定测试数据"
             }]
         };
     }
