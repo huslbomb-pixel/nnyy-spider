@@ -27,35 +27,44 @@ export default class NNYy extends Spider {
 
         const res = await this.net.req(url);
         const html = String(res.content || "");
+        const imgs = [...html.matchAll(/<img\b[^>]*>/gi)];
         const list = [];
 
-        const re = /<a\b([^>]*?)href=["']([^"']+)["']([^>]*)>([\s\S]*?)<img\b([^>]*)>/gi;
-        let m;
+        for (const m of imgs) {
+            const tag = m[0];
 
-        while ((m = re.exec(html)) !== null) {
-            const href = m[2];
-            const tag = m[5];
+            const getAttr = (name) => {
+                const re = new RegExp(
+                    "\\b" + name + "\\s*=\\s*[\"']([^\"']*)[\"']",
+                    "i"
+                );
+                return (tag.match(re) || [])[1] || "";
+            };
 
-            const alt = (tag.match(/\balt=["']([^"']*)["']/i) || [])[1] || "";
-            const pic = (tag.match(/\b(?:data-src|data-original|src)=["']([^"']+)["']/i) || [])[1] || "";
+            const name = getAttr("alt").trim();
+            const pic = (
+                getAttr("data-src") ||
+                getAttr("data-original") ||
+                getAttr("src")
+            ).trim();
 
-            if (!alt || !pic) continue;
-            if (/努努影院|logo/i.test(alt)) continue;
+            if (!name || !pic || /努努影院|logo/i.test(name)) continue;
 
-            const link = /^https?:\/\//i.test(href)
-                ? href
-                : "https://nnyy.in" + (href.startsWith("/") ? "" : "/") + href;
+            const idMatch = pic.match(/\/nnimg2\/(\d+)\.(?:jpg|jpeg|png|webp)/i);
+            if (!idMatch) continue;
 
-            const image = /^https?:\/\//i.test(pic)
+            const id = idMatch[1];
+            const detailUrl = "https://nnyy.in/" + path + "/" + id + ".html";
+            const picUrl = /^https?:\/\//i.test(pic)
                 ? pic
                 : "https://nnyy.in" + (pic.startsWith("/") ? "" : "/") + pic;
 
-            if (list.some(v => v.vod_id === link)) continue;
+            if (list.some(v => v.vod_id === detailUrl)) continue;
 
             list.push({
-                vod_id: link,
-                vod_name: alt,
-                vod_pic: image,
+                vod_id: detailUrl,
+                vod_name: name,
+                vod_pic: picUrl,
                 vod_remarks: ""
             });
         }
