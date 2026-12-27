@@ -30,15 +30,12 @@ export default class NNYy extends Spider {
                 videos: {
                     selector: ".lists-content li",
                     fields: {
-                        title: { selector: "a" },
-                        link: { selector: "a", attribute: "href" },
-                        pic: { selector: "img", attribute: "data-src" },
-                        pic2: { selector: "img", attribute: "src" },
-                        pic3: { selector: "img", attribute: "data-original" }
-                    }
-                }
-            }
-        });
+    title: { selector: "h2 a" },
+    link: { selector: "h2 a", attribute: "href" },
+    pic: { selector: "img", attribute: "data-original" },
+    pic2: { selector: "img", attribute: "data-src" },
+    pic3: { selector: "img", attribute: "src" }
+}
 
         const videos = (data.videos || []).map(v => {
             const link = String(v.link || "");
