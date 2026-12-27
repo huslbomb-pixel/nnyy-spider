@@ -100,6 +100,14 @@ export default class NNYy extends Spider {
 
             const text = clean(html);
 
+            const titleMatch = html.match(
+                /<title[^>]*>([\s\S]*?)<\/title>/i
+            );
+
+            const title = titleMatch
+                ? clean(titleMatch[1]).replace(/\s*[-_|]\s*努努影院.*/i, "")
+                : "";
+
             const get = key => {
                 const re = new RegExp(
                     key + "\\s*[:：]?\\s*([\\s\\S]*?)(?=导演\\s*[:：]|主演\\s*[:：]|类型\\s*[:：]|制片国家/地区\\s*[:：]|又名\\s*[:：]|剧情简介\\s*[:：]|$)",
@@ -109,17 +117,16 @@ export default class NNYy extends Spider {
                 return m ? m[1].trim() : "";
             };
 
-            const titleMatch = html.match(
-                /<title[^>]*>([\s\S]*?)<\/title>/i
-            );
-
-            const title = titleMatch
-                ? clean(titleMatch[1]).replace(/\s*[-_|]\s*努努影院.*/i, "")
-                : "";
-
+            let intro = "";
             const introMatch = text.match(
                 /剧情简介\s*[:：]\s*([\s\S]*)$/i
             );
+
+            if (introMatch) {
+                intro = introMatch[1].split(
+                    /播放线路|猜你喜欢|©|&copy;|努努影院/i
+                )[0].trim();
+            }
 
             const num = url.match(/(\d+)\.html/i);
             const pic = num
@@ -135,9 +142,7 @@ export default class NNYy extends Spider {
                 vod_actor: get("主演"),
                 vod_area: get("制片国家/地区"),
                 vod_type: get("类型"),
-                vod_content: introMatch
-                    ? introMatch[1].trim()
-                    : "",
+                vod_content: intro,
                 vod_play_from: "",
                 vod_play_url: ""
             });
