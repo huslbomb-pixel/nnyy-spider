@@ -71,4 +71,47 @@ export default class NNYy extends Spider {
 
         return { list };
     }
+
+    async detailContent(ids) {
+        const list = [];
+
+        for (const id of ids) {
+            const url = String(id);
+            const res = await this.net.req(url);
+            const html = String(res.content || "");
+
+            const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+            const descMatch = html.match(
+                /<meta[^>]+(?:name|property)=["'](?:description|og:description)["'][^>]+content=["']([^"']*)["']/i
+            );
+
+            let name = titleMatch
+                ? titleMatch[1].replace(/<[^>]+>/g, "").trim()
+                : "努努影院影片";
+
+            name = name
+                .replace(/\s*[-_|]\s*努努影院.*/i, "")
+                .replace(/&amp;/g, "&");
+
+            const description = descMatch
+                ? descMatch[1].trim()
+                : "";
+
+            const num = url.match(/(\d+)\.html/i);
+            const pic = num
+                ? "https://nnyy.in/nnimg2/" + num[1] + ".jpg"
+                : "";
+
+            list.push({
+                vod_id: url,
+                vod_name: name,
+                vod_pic: pic,
+                vod_content: description,
+                vod_play_from: "",
+                vod_play_url: ""
+            });
+        }
+
+        return { list };
+    }
 }
