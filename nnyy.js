@@ -13,23 +13,24 @@ export default class NNYy extends Spider {
     }
 
     async categoryContent(tid, pg) {
-        try {
-            const res = await this.net.req("https://nnyy.in/dianying/");
-            return {
-                list: [{
-                    vod_id: "test",
-                    vod_name: "HTTP状态：" + res.code,
-                    vod_remarks: "正文长度：" + String(res.content || "").length
-                }]
-            };
-        } catch (e) {
-            return {
-                list: [{
-                    vod_id: "error",
-                    vod_name: "请求失败",
-                    vod_remarks: String(e)
-                }]
-            };
-        }
+        const res = await this.net.req("https://nnyy.in/dianying/");
+        const html = String(res.content || "");
+
+        const imgs = [...html.matchAll(/<img\b[^>]*>/gi)].slice(0, 5);
+
+        return {
+            list: imgs.map((m, i) => {
+                const tag = m[0];
+                const alt = (tag.match(/\balt=["']([^"']*)/i) || [])[1] || "";
+                const src = (tag.match(/\b(?:data-src|data-original|src)=["']([^"']*)/i) || [])[1] || "";
+
+                return {
+                    vod_id: src || String(i),
+                    vod_name: alt || "图片" + (i + 1),
+                    vod_pic: src,
+                    vod_remarks: tag.slice(0, 180)
+                };
+            })
+        };
     }
 }
