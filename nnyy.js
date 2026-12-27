@@ -1,3 +1,4 @@
+
 import { Spider, htmlQuery } from "catvod";
 
 export default class NNYy extends Spider {
@@ -21,34 +22,73 @@ export default class NNYy extends Spider {
         };
 
         const base = urls[String(tid)] || urls["1"];
-        const url = pg > 1 ? base + "page/" + pg + "/" : base;
+        const page = Math.max(1, Number(pg) || 1);
+        const url = page > 1
+            ? base + "page/" + page + "/"
+            : base;
+
         const res = await this.net.req(url);
         const html = String(res.content || "");
 
         const data = htmlQuery(html, {
             queries: {
                 videos: {
-                    selector: ".lists-content li",
+                    selector: ".thumbnail",
                     fields: {
-    title: { selector: "h2 a" },
-    link: { selector: "h2 a", attribute: "href" },
-    pic: { selector: "img", attribute: "data-original" },
-    pic2: { selector: "img", attribute: "data-src" },
-    pic3: { selector: "img", attribute: "src" }
-}
+                        title: {
+                            selector: "img",
+                            attribute: "alt"
+                        },
+                        pic: {
+                            selector: "img",
+                            attribute: "data-src"
+                        },
+                        pic2: {
+                            selector: "img",
+                            attribute: "data-original"
+                        },
+                        pic3: {
+                            selector: "img",
+                            attribute: "src"
+                        },
+                        link: {
+                            selector: "a",
+                            attribute: "href"
+                        },
+                        remarks: {
+                            selector: ".note"
+                        }
+                    }
+                }
+            }
+        });
 
-        const videos = (data.videos || []).map(v => {
-            const link = String(v.link || "");
+        const list = (data.videos || []).map(v => {
+            let link = String(v.link || "").trim();
+            let pic = String(
+                v.pic || v.pic2 || v.pic3 || ""
+            ).trim();
+
+            if (link.startsWith("/")) {
+                link = "https://nnyy.in" + link;
+            }
+
+            if (pic.startsWith("/")) {
+                pic = "https://nnyy.in" + pic;
+            }
+
             return {
-                vod_id: link.startsWith("http")
-                    ? link
-                    : "https://nnyy.in" + link,
+                vod_id: link,
                 vod_name: String(v.title || "").trim(),
-                vod_pic: v.pic || v.pic3 || v.pic2 || "",
-                vod_remarks: ""
+                vod_pic: pic,
+                vod_remarks: String(v.remarks || "").trim()
             };
-        }).filter(v => v.vod_name && v.vod_id);
+        }).filter(v =>
+            v.vod_name &&
+            v.vod_id &&
+            !/^\d{4}(大陆|美国|日本|韩国|香港|台湾|丹麦)/.test(v.vod_name)
+        );
 
-        return { list: videos };
+        return { list };
     }
 }
