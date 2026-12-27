@@ -13,7 +13,7 @@ export default class NNYy extends Spider {
     }
 
     async categoryContent(tid, pg) {
-    const res = await this.net.req("https://nnyy.in/dianying/");
+        const res = await this.net.req("https://nnyy.in/dianying/");
     const html = String(res.content || "");
 
     return {
