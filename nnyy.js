@@ -1,4 +1,4 @@
-import { Spider } from "catvod";
+import { Spider, htmlQuery } from "catvod";
 
 export default class NNYy extends Spider {
     homeContent() {
@@ -13,39 +13,45 @@ export default class NNYy extends Spider {
     }
 
     async categoryContent(tid, pg) {
-        const res = await this.net.req("https://nnyy.in/dianying/");
+        const urls = {
+            "1": "https://nnyy.in/dianying/",
+            "2": "https://nnyy.in/dianshiju/",
+            "3": "https://nnyy.in/dongman/",
+            "4": "https://nnyy.in/zongyi/"
+        };
+
+        const base = urls[String(tid)] || urls["1"];
+        const url = pg > 1 ? base + "page/" + pg + "/" : base;
+        const res = await this.net.req(url);
         const html = String(res.content || "");
-        const list = [];
-        const reg = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
-        let m;
 
-        while ((m = reg.exec(html)) !== null) {
-            const attrs = m[1];
-            const body = m[2];
-
-            const hrefMatch = attrs.match(/href=["']([^"']+\.html(?:\?[^"']*)?)["']/i);
-            if (!hrefMatch) continue;
-
-            let name = body
-                .replace(/<[^>]*>/g, "")
-                .replace(/&nbsp;/g, " ")
-                .replace(/&amp;/g, "&")
-                .trim();
-
-            if (!name) {
-                const titleMatch = attrs.match(/title=["']([^"']+)["']/i);
-                if (titleMatch) name = titleMatch[1];
+        const data = htmlQuery(html, {
+            queries: {
+                videos: {
+                    selector: ".lists-content li",
+                    fields: {
+                        title: { selector: "a" },
+                        link: { selector: "a", attribute: "href" },
+                        pic: { selector: "img", attribute: "data-src" },
+                        pic2: { selector: "img", attribute: "src" },
+                        pic3: { selector: "img", attribute: "data-original" }
+                    }
+                }
             }
+        });
 
-            if (!name || list.some(v => v.vod_id === hrefMatch[1])) continue;
-
-            list.push({
-                vod_id: hrefMatch[1],
-                vod_name: name,
+        const videos = (data.videos || []).map(v => {
+            const link = String(v.link || "");
+            return {
+                vod_id: link.startsWith("http")
+                    ? link
+                    : "https://nnyy.in" + link,
+                vod_name: String(v.title || "").trim(),
+                vod_pic: v.pic || v.pic3 || v.pic2 || "",
                 vod_remarks: ""
-            });
-        }
+            };
+        }).filter(v => v.vod_name && v.vod_id);
 
-        return { list: list };
+        return { list: videos };
     }
 }
