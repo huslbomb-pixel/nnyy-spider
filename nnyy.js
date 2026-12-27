@@ -13,13 +13,14 @@ export default class NNYy extends Spider {
     }
 
     async categoryContent(tid, pg) {
-        const res = await this.net.req("https://nnyy.in/dianying/");
-        return {
-            list: [{
-                vod_id: "test",
-                vod_name: "网页请求状态：" + res.code,
-                vod_remarks: "网页请求测试"
-            }]
-        };
-    }
+    const res = await this.net.req("https://nnyy.in/dianying/");
+    const html = String(res.content || "");
+
+    return {
+        list: [{
+            vod_id: "test",
+            vod_name: "正文长度：" + html.length,
+            vod_remarks: html.slice(0, 100)
+        }]
+    };
 }
