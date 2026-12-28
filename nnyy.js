@@ -82,9 +82,8 @@ export default class NNYy extends Spider {
         const match = String(id).match(/(\d+)\.html/i);
         if (!match) return [];
 
-        const movieId = match[1];
         const url = "https://nnyy.in/_gp/" +
-            movieId + "/" + slug;
+            match[1] + "/" + slug;
 
         try {
             const res = await this.net.req(url);
@@ -117,7 +116,8 @@ export default class NNYy extends Spider {
             ffzy: "FF",
             snzy: "SN",
             yhzy: "YH",
-            wjzy2: "WJ"
+            wjzy2: "WJ",
+            ukzy: "UK"
         };
 
         const clean = s => String(s || "")
@@ -173,11 +173,11 @@ export default class NNYy extends Spider {
                 : "";
 
             const isTV = /\/dianshiju\//i.test(url);
-
             let episodes = [];
 
             if (isTV) {
                 const seen = new Set();
+
                 const liMatches = html.matchAll(
                     /<li\b[^>]*ep_slug\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/li>/gi
                 );
@@ -190,12 +190,11 @@ export default class NNYy extends Spider {
                     seen.add(slug);
 
                     episodes.push({
-                        slug,
+                        slug: slug,
                         name: label || slug
                     });
                 }
 
-                // 页面未能解析出集数时，按已确认的接口格式尝试前30集
                 if (!episodes.length) {
                     for (let i = 1; i <= 30; i++) {
                         episodes.push({
@@ -213,23 +212,37 @@ export default class NNYy extends Spider {
 
             const sourceMap = {};
 
-            for (const ep of episodes) {
-                const plays = await this.getPlayData(url, ep.slug);
+            // 每批最多请求6集，减少串行等待
+            const batchSize = 6;
 
-                for (const item of plays) {
-                    if (!item.play_data || !item.src_site) continue;
+            for (let i = 0; i < episodes.length; i += batchSize) {
+                const batch = episodes.slice(i, i + batchSize);
 
-                    const source = item.src_site;
+                const results = await Promise.all(
+                    batch.map(async ep => ({
+                        episode: ep,
+                        plays: await this.getPlayData(url, ep.slug)
+                    }))
+                );
 
-                    if (!sourceMap[source]) {
-                        sourceMap[source] = [];
+                for (const result of results) {
+                    for (const item of result.plays) {
+                        if (!item.play_data || !item.src_site) continue;
+
+                        const source = item.src_site;
+
+                        if (!sourceMap[source]) {
+                            sourceMap[source] = [];
+                        }
+
+                        sourceMap[source].push({
+                            name: result.episode.name,
+                            url: item.play_data
+                        });
                     }
-
-                    sourceMap[source].push({
-                        name: ep.name,
-                        url: item.play_data
-                    });
                 }
+
+                // 已经拿到线路时，不因后续空集阻塞
             }
 
             const playFrom = [];
@@ -239,7 +252,9 @@ export default class NNYy extends Spider {
                 const eps = sourceMap[source];
                 if (!eps || !eps.length) continue;
 
-                playFrom.push(sourceNames[source] || source.toUpperCase());
+                playFrom.push(
+                    sourceNames[source] || source.toUpperCase()
+                );
 
                 playUrl.push(
                     eps.map(ep => ep.name + "$" + ep.url).join("#")
