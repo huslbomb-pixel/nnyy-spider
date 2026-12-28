@@ -1,3 +1,4 @@
+
 import { Spider } from "catvod";
 
 export default class NNYy extends Spider {
@@ -10,9 +11,9 @@ export default class NNYy extends Spider {
 
         const countries = [
             { n: "全部", v: "" },
-            { n: "中国大陆", v: "cn" },
-            { n: "中国香港", v: "hk" },
-            { n: "中国台湾", v: "tw" },
+            { n: "中国", v: "cn" },
+            { n: "香港", v: "hk" },
+            { n: "台湾", v: "tw" },
             { n: "美国", v: "us" },
             { n: "韩国", v: "kr" },
             { n: "日本", v: "jp" },
@@ -174,6 +175,10 @@ export default class NNYy extends Spider {
         const path = paths[String(tid)] || "dianying";
         const page = Math.max(1, Number(pg) || 1);
 
+        // 每批抓取两页
+        const batchSize = 2;
+        const startPage = (page - 1) * batchSize + 1;
+
         const params = extend && typeof extend === "object"
             ? extend
             : {};
@@ -196,57 +201,99 @@ export default class NNYy extends Spider {
             }
         }
 
-        const url = "https://nnyy.in/" + path +
-            (page > 1 ? "/page/" + page + "/" : "/") +
+        const makeUrl = sitePage =>
+            "https://nnyy.in/" + path +
+            (sitePage > 1 ? "/page/" + sitePage + "/" : "/") +
             (query.length ? "?" + query.join("&") : "");
 
-        const res = await this.net.req(url);
-        const html = String(res.content || "");
-        const imgs = [...html.matchAll(/<img\b[^>]*>/gi)];
-        const list = [];
+        const parseList = html => {
+            const imgs = [
+                ...String(html || "").matchAll(/<img\b[^>]*>/gi)
+            ];
 
-        for (const m of imgs) {
-            const tag = m[0];
+            const list = [];
 
-            const attr = name => {
-                const re = new RegExp(
-                    "\\b" + name + "\\s*=\\s*[\"']([^\"']*)[\"']",
-                    "i"
+            for (const m of imgs) {
+                const tag = m[0];
+
+                const attr = name => {
+                    const re = new RegExp(
+                        "\\b" + name + "\\s*=\\s*[\"']([^\"']*)[\"']",
+                        "i"
+                    );
+                    return (tag.match(re) || [])[1] || "";
+                };
+
+                const name = attr("alt").trim();
+
+                const pic = (
+                    attr("data-src") ||
+                    attr("data-original") ||
+                    attr("src")
+                ).trim();
+
+                if (!name || !pic || /努努影院|logo/i.test(name)) {
+                    continue;
+                }
+
+                const match = pic.match(
+                    /\/nnimg2\/(\d+)\.(?:jpg|jpeg|png|webp)/i
                 );
-                return (tag.match(re) || [])[1] || "";
-            };
 
-            const name = attr("alt").trim();
-            const pic = (
-                attr("data-src") ||
-                attr("data-original") ||
-                attr("src")
-            ).trim();
+                if (!match) continue;
 
-            if (!name || !pic || /努努影院|logo/i.test(name)) continue;
+                const id = match[1];
 
-            const match = pic.match(
-                /\/nnimg2\/(\d+)\.(?:jpg|jpeg|png|webp)/i
-            );
+                const detailUrl =
+                    "https://nnyy.in/" + path + "/" + id + ".html";
 
-            if (!match) continue;
+                const picUrl = /^https?:\/\//i.test(pic)
+                    ? pic
+                    : "https://nnyy.in" + pic;
 
-            const id = match[1];
-            const detailUrl =
-                "https://nnyy.in/" + path + "/" + id + ".html";
+                if (list.some(v => v.vod_id === detailUrl)) {
+                    continue;
+                }
 
-            const picUrl = /^https?:\/\//i.test(pic)
-                ? pic
-                : "https://nnyy.in" + pic;
+                list.push({
+                    vod_id: detailUrl,
+                    vod_name: name,
+                    vod_pic: picUrl,
+                    vod_remarks: ""
+                });
+            }
 
-            if (list.some(v => v.vod_id === detailUrl)) continue;
+            return list;
+        };
 
-            list.push({
-                vod_id: detailUrl,
-                vod_name: name,
-                vod_pic: picUrl,
-                vod_remarks: ""
-            });
+        // 并行请求连续两页
+        const pages = Array.from(
+            { length: batchSize },
+            (_, i) => startPage + i
+        );
+
+        const results = await Promise.all(
+            pages.map(async sitePage => {
+                try {
+                    const res = await this.net.req(makeUrl(sitePage));
+                    return parseList(res.content);
+                } catch (e) {
+                    return [];
+                }
+            })
+        );
+
+        // 合并并去重
+        const list = [];
+        const seen = new Set();
+
+        for (const items of results) {
+            for (const item of items) {
+                if (seen.has(item.vod_id)) continue;
+
+                seen.add(item.vod_id);
+                list.push(item);
+            }
         }
 
         return { list };
@@ -312,8 +359,8 @@ export default class NNYy extends Spider {
             "零": 0, "〇": 0,
             "一": 1, "二": 2, "两": 2,
             "三": 3, "四": 4, "五": 5,
-            "六": 6, "七": 7, "八": 8,
-            "九": 9
+            "六": 6, "七": 7,
+            "八": 8, "九": 9
         };
 
         if (/^\d+$/.test(s)) return Number(s);
