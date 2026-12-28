@@ -16,6 +16,7 @@ export default class NNYy extends Spider {
     parseSearchList(html) {
         const imgs = [...html.matchAll(/<img\b[^>]*>/gi)];
         const list = [];
+
         const clean = s => String(s || "")
             .replace(/<[^>]+>/g, " ")
             .replace(/&nbsp;|&#160;/gi, " ")
@@ -57,8 +58,7 @@ export default class NNYy extends Spider {
                 href = attr(anchorTag, "href");
             }
 
-            if (!href) continue;
-            if (/^(javascript:|#)/i.test(href)) continue;
+            if (!href || /^(javascript:|#)/i.test(href)) continue;
 
             const vodId = /^https?:\/\//i.test(href)
                 ? href
@@ -94,9 +94,8 @@ export default class NNYy extends Spider {
 
         try {
             const res = await this.net.req(url);
-            const html = String(res.content || "");
             return {
-                list: this.parseSearchList(html)
+                list: this.parseSearchList(String(res.content || ""))
             };
         } catch (e) {
             return { list: [] };
@@ -207,7 +206,9 @@ export default class NNYy extends Spider {
             snzy: "SN",
             yhzy: "YH",
             wjzy2: "WJ",
-            ukzy: "UK"
+            ukzy: "UK",
+            hnzy: "HN",
+            jyzy: "JY"
         };
 
         const clean = s => String(s || "")
@@ -263,9 +264,12 @@ export default class NNYy extends Spider {
                 : "";
 
             const isTV = /\/dianshiju\//i.test(url);
+            const isAnime = /\/dongman\//i.test(url);
+            const isSerial = isTV || isAnime;
+
             let episodes = [];
 
-            if (isTV) {
+            if (isSerial) {
                 const seen = new Set();
 
                 const liMatches = html.matchAll(
@@ -322,6 +326,13 @@ export default class NNYy extends Spider {
                         if (!sourceMap[source]) {
                             sourceMap[source] = [];
                         }
+
+                        const duplicate = sourceMap[source].some(
+                            ep => ep.name === result.episode.name &&
+                                ep.url === item.play_data
+                        );
+
+                        if (duplicate) continue;
 
                         sourceMap[source].push({
                             name: result.episode.name,
