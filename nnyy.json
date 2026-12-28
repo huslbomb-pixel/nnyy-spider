@@ -4,7 +4,7 @@
       "key": "nnyy",
       "name": "私人影院",
       "type": 3,
-      "api": "https://raw.githubusercontent.com/huslbomb-pixel/nnyy-spider/main/nnyy.js?v=13",
+      "api": "https://raw.githubusercontent.com/huslbomb-pixel/nnyy-spider/main/nnyy.js?v=14",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
