@@ -190,6 +190,45 @@ export default class NNYy extends Spider {
         }
     }
 
+    async getPlayBundle(id, slug) {
+        const match = String(id).match(/(\d+)\.html/i);
+        if (!match) return { plays: [], labels: [] };
+
+        const url = "https://nnyy.in/_gp/" +
+            match[1] + "/" + slug;
+
+        try {
+            const res = await this.net.req(url);
+            const content = res.content;
+
+            const data = typeof content === "string"
+                ? JSON.parse(content)
+                : content;
+
+            const html = String(data.html_content || "");
+            const labels = [
+                ...html.matchAll(/<button\b[^>]*>([\s\S]*?)<\/button>/gi)
+            ].map(m => String(m[1] || "")
+                .replace(/<[^>]+>/g, " ")
+                .replace(/&nbsp;/gi, " ")
+                .replace(/&amp;/gi, "&")
+                .replace(/&quot;/gi, '"')
+                .replace(/&#39;/gi, "'")
+                .replace(/\s+/g, " ")
+                .trim()
+            );
+
+            return {
+                plays: Array.isArray(data.video_plays)
+                    ? data.video_plays
+                    : [],
+                labels
+            };
+        } catch (e) {
+            return { plays: [], labels: [] };
+        }
+    }
+
     async detailContent(ids) {
         const list = [];
 
@@ -265,11 +304,34 @@ export default class NNYy extends Spider {
 
             const isTV = /\/dianshiju\//i.test(url);
             const isAnime = /\/dongman\//i.test(url);
+            const isVariety = /\/zongyi\//i.test(url);
             const isSerial = isTV || isAnime;
 
             let episodes = [];
 
-            if (isSerial) {
+            if (isVariety) {
+                const seen = new Set();
+
+                const liMatches = html.matchAll(
+                    /<li\b[^>]*>([\s\S]*?)<\/li>/gi
+                );
+
+                for (const m of liMatches) {
+                    const label = clean(m[1]);
+                    const dateMatch = label.match(/20\d{6}/);
+
+                    if (!dateMatch) continue;
+
+                    const date = dateMatch[0];
+                    if (seen.has(date)) continue;
+                    seen.add(date);
+
+                    episodes.push({
+                        slug: date,
+                        name: date
+                    });
+                }
+            } else if (isSerial) {
                 const seen = new Set();
 
                 const liMatches = html.matchAll(
@@ -311,14 +373,28 @@ export default class NNYy extends Spider {
                 const batch = episodes.slice(i, i + batchSize);
 
                 const results = await Promise.all(
-                    batch.map(async ep => ({
-                        episode: ep,
-                        plays: await this.getPlayData(url, ep.slug)
-                    }))
+                    batch.map(async ep => {
+                        if (isVariety) {
+                            return {
+                                episode: ep,
+                                bundle: await this.getPlayBundle(url, ep.slug)
+                            };
+                        }
+
+                        return {
+                            episode: ep,
+                            plays: await this.getPlayData(url, ep.slug)
+                        };
+                    })
                 );
 
                 for (const result of results) {
-                    for (const item of result.plays) {
+                    const plays = isVariety
+                        ? result.bundle.plays
+                        : result.plays;
+
+                    for (let index = 0; index < plays.length; index++) {
+                        const item = plays[index];
                         if (!item.play_data || !item.src_site) continue;
 
                         const source = item.src_site;
@@ -327,15 +403,24 @@ export default class NNYy extends Spider {
                             sourceMap[source] = [];
                         }
 
+                        let episodeName = result.episode.name;
+
+                        if (isVariety) {
+                            episodeName =
+                                result.bundle.labels[index] ||
+                                (sourceNames[source] || source.toUpperCase()) +
+                                " " + result.episode.name;
+                        }
+
                         const duplicate = sourceMap[source].some(
-                            ep => ep.name === result.episode.name &&
+                            ep => ep.name === episodeName &&
                                 ep.url === item.play_data
                         );
 
                         if (duplicate) continue;
 
                         sourceMap[source].push({
-                            name: result.episode.name,
+                            name: episodeName,
                             url: item.play_data
                         });
                     }
