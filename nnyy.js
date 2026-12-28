@@ -1,3 +1,4 @@
+
 import { Spider } from "catvod";
 
 export default class NNYy extends Spider {
@@ -77,8 +78,39 @@ export default class NNYy extends Spider {
         return { list };
     }
 
+    async getPlayData(id, slug) {
+        const match = String(id).match(/(\d+)\.html/i);
+        if (!match) return [];
+
+        const movieId = match[1];
+        const url = "https://nnyy.in/_gp/" +
+            movieId + "/" + slug;
+
+        try {
+            const res = await this.net.req(url);
+            const content = res.content;
+
+            const data = typeof content === "string"
+                ? JSON.parse(content)
+                : content;
+
+            return Array.isArray(data.video_plays)
+                ? data.video_plays
+                : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
     async detailContent(ids) {
         const list = [];
+
+        const sourceNames = {
+            gszy: "GS",
+            jszy: "JS",
+            xlzy: "XL",
+            bdzy2: "BD"
+        };
 
         for (const id of ids) {
             const url = String(id);
@@ -133,6 +165,46 @@ export default class NNYy extends Spider {
                 ? "https://nnyy.in/nnimg2/" + num[1] + ".jpg"
                 : "";
 
+            // 获取正片和其他两个播放接口
+            const episodes = {
+                zheng_pian: "正片",
+                other: "其他"
+            };
+
+            const sourceMap = {};
+
+            for (const slug of Object.keys(episodes)) {
+                const plays = await this.getPlayData(url, slug);
+
+                for (const item of plays) {
+                    if (!item.play_data || !item.src_site) continue;
+
+                    const source = item.src_site;
+                    if (!sourceMap[source]) {
+                        sourceMap[source] = [];
+                    }
+
+                    sourceMap[source].push({
+                        name: episodes[slug],
+                        url: item.play_data
+                    });
+                }
+            }
+
+            const playFrom = [];
+            const playUrl = [];
+
+            for (const source of Object.keys(sourceNames)) {
+                const eps = sourceMap[source];
+                if (!eps || !eps.length) continue;
+
+                playFrom.push(sourceNames[source]);
+
+                playUrl.push(
+                    eps.map(ep => ep.name + "$" + ep.url).join("#")
+                );
+            }
+
             list.push({
                 vod_id: url,
                 vod_name: title,
@@ -143,11 +215,22 @@ export default class NNYy extends Spider {
                 vod_area: get("制片国家/地区"),
                 vod_type: get("类型"),
                 vod_content: intro,
-                vod_play_from: "",
-                vod_play_url: ""
+                vod_play_from: playFrom.join("$$$"),
+                vod_play_url: playUrl.join("$$$")
             });
         }
 
         return { list };
+    }
+
+    async playContent(flag, id, vipFlags) {
+        return {
+            parse: 0,
+            url: String(id),
+            header: {
+                "Referer": "https://nnyy.in/",
+                "User-Agent": "Mozilla/5.0"
+            }
+        };
     }
 }
