@@ -13,18 +13,24 @@ export default class NNYy extends Spider {
         };
     }
 
-    parseSearchList(html) {
-        const imgs = [...html.matchAll(/<img\b[^>]*>/gi)];
-        const list = [];
-
-        const clean = s => String(s || "")
+    clean(s) {
+        return String(s || "")
+            .replace(/<script[\s\S]*?<\/script>/gi, "")
+            .replace(/<style[\s\S]*?<\/style>/gi, "")
             .replace(/<[^>]+>/g, " ")
             .replace(/&nbsp;|&#160;/gi, " ")
             .replace(/&amp;/gi, "&")
             .replace(/&quot;/gi, '"')
             .replace(/&#39;|&apos;/gi, "'")
+            .replace(/&lt;/gi, "<")
+            .replace(/&gt;/gi, ">")
             .replace(/\s+/g, " ")
             .trim();
+    }
+
+    parseSearchList(html) {
+        const imgs = [...html.matchAll(/<img\b[^>]*>/gi)];
+        const list = [];
 
         for (const m of imgs) {
             const tag = m[0];
@@ -37,7 +43,7 @@ export default class NNYy extends Spider {
                 return (source.match(re) || [])[1] || "";
             };
 
-            const name = clean(attr(tag, "alt"));
+            const name = this.clean(attr(tag, "alt"));
             const pic = (
                 attr(tag, "data-src") ||
                 attr(tag, "data-original") ||
@@ -208,15 +214,7 @@ export default class NNYy extends Spider {
             const html = String(data.html_content || "");
             const labels = [
                 ...html.matchAll(/<button\b[^>]*>([\s\S]*?)<\/button>/gi)
-            ].map(m => String(m[1] || "")
-                .replace(/<[^>]+>/g, " ")
-                .replace(/&nbsp;/gi, " ")
-                .replace(/&amp;/gi, "&")
-                .replace(/&quot;/gi, '"')
-                .replace(/&#39;/gi, "'")
-                .replace(/\s+/g, " ")
-                .trim()
-            );
+            ].map(m => this.clean(m[1]));
 
             return {
                 plays: Array.isArray(data.video_plays)
@@ -227,6 +225,104 @@ export default class NNYy extends Spider {
         } catch (e) {
             return { plays: [], labels: [] };
         }
+    }
+
+    chineseNumber(value) {
+        const s = String(value || "");
+        const digits = {
+            "零": 0, "〇": 0,
+            "一": 1, "二": 2, "两": 2,
+            "三": 3, "四": 4, "五": 5,
+            "六": 6, "七": 7, "八": 8,
+            "九": 9
+        };
+
+        if (/^\d+$/.test(s)) return Number(s);
+
+        if (s === "十") return 10;
+
+        if (s.includes("十")) {
+            const parts = s.split("十");
+            const tens = parts[0]
+                ? (digits[parts[0]] || 0)
+                : 1;
+            const ones = parts[1]
+                ? (digits[parts[1]] || 0)
+                : 0;
+            return tens * 10 + ones;
+        }
+
+        if (s.length === 1 && digits[s] !== undefined) {
+            return digits[s];
+        }
+
+        return 0;
+    }
+
+    parseVarietyEpisodes(html) {
+        const episodes = [];
+        const seen = new Set();
+
+        const add = (slug, name) => {
+            if (!slug || seen.has(slug)) return;
+            seen.add(slug);
+            episodes.push({ slug, name });
+        };
+
+        // 优先识别页面中真实的 ep_slug
+        const slugMatches = html.matchAll(
+            /<li\b[^>]*ep_slug\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/li>/gi
+        );
+
+        for (const m of slugMatches) {
+            const slug = m[1].trim();
+            const name = this.clean(m[2]);
+            add(slug, name || slug);
+        }
+
+        if (episodes.length) return episodes;
+
+        // 日期型综艺：20261226、20261225 等
+        const liMatches = html.matchAll(
+            /<li\b[^>]*>([\s\S]*?)<\/li>/gi
+        );
+
+        for (const m of liMatches) {
+            const label = this.clean(m[1]);
+            const dateMatch = label.match(/20\d{6}/);
+
+            if (dateMatch) {
+                const date = dateMatch[0];
+                add(date, date);
+            }
+        }
+
+        if (episodes.length) return episodes;
+
+        // 集数型综艺：第一集、第二集、第01集等
+        const liMatches2 = html.matchAll(
+            /<li\b[^>]*>([\s\S]*?)<\/li>/gi
+        );
+
+        for (const m of liMatches2) {
+            const label = this.clean(m[1]);
+
+            const match = label.match(
+                /第\s*([0-9零〇一二两三四五六七八九十]+)\s*集/i
+            );
+
+            if (!match) continue;
+
+            const number = this.chineseNumber(match[1]);
+            if (number < 1 || number > 300) continue;
+
+            add(
+                "ep" + number,
+                "第" + String(number).padStart(2, "0") + "集"
+            );
+        }
+
+        return episodes;
     }
 
     async detailContent(ids) {
@@ -250,31 +346,19 @@ export default class NNYy extends Spider {
             jyzy: "JY"
         };
 
-        const clean = s => String(s || "")
-            .replace(/<script[\s\S]*?<\/script>/gi, "")
-            .replace(/<style[\s\S]*?<\/style>/gi, "")
-            .replace(/<[^>]+>/g, " ")
-            .replace(/&nbsp;|&#160;/gi, " ")
-            .replace(/&amp;/gi, "&")
-            .replace(/&quot;/gi, '"')
-            .replace(/&#39;|&apos;/gi, "'")
-            .replace(/&lt;/gi, "<")
-            .replace(/&gt;/gi, ">")
-            .replace(/\s+/g, " ")
-            .trim();
-
         for (const id of ids) {
             const url = String(id);
             const res = await this.net.req(url);
             const html = String(res.content || "");
-            const text = clean(html);
+            const text = this.clean(html);
 
             const titleMatch = html.match(
                 /<title[^>]*>([\s\S]*?)<\/title>/i
             );
 
             const title = titleMatch
-                ? clean(titleMatch[1]).replace(/\s*[-_|]\s*努努影院.*/i, "")
+                ? this.clean(titleMatch[1])
+                    .replace(/\s*[-_|]\s*努努影院.*/i, "")
                 : "";
 
             const get = key => {
@@ -310,27 +394,7 @@ export default class NNYy extends Spider {
             let episodes = [];
 
             if (isVariety) {
-                const seen = new Set();
-
-                const liMatches = html.matchAll(
-                    /<li\b[^>]*>([\s\S]*?)<\/li>/gi
-                );
-
-                for (const m of liMatches) {
-                    const label = clean(m[1]);
-                    const dateMatch = label.match(/20\d{6}/);
-
-                    if (!dateMatch) continue;
-
-                    const date = dateMatch[0];
-                    if (seen.has(date)) continue;
-                    seen.add(date);
-
-                    episodes.push({
-                        slug: date,
-                        name: date
-                    });
-                }
+                episodes = this.parseVarietyEpisodes(html);
             } else if (isSerial) {
                 const seen = new Set();
 
@@ -340,13 +404,13 @@ export default class NNYy extends Spider {
 
                 for (const m of liMatches) {
                     const slug = m[1].trim();
-                    const label = clean(m[2]);
+                    const label = this.clean(m[2]);
 
                     if (!slug || seen.has(slug)) continue;
                     seen.add(slug);
 
                     episodes.push({
-                        slug: slug,
+                        slug,
                         name: label || slug
                     });
                 }
@@ -395,6 +459,7 @@ export default class NNYy extends Spider {
 
                     for (let index = 0; index < plays.length; index++) {
                         const item = plays[index];
+
                         if (!item.play_data || !item.src_site) continue;
 
                         const source = item.src_site;
