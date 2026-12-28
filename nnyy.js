@@ -13,6 +13,96 @@ export default class NNYy extends Spider {
         };
     }
 
+    parseSearchList(html) {
+        const imgs = [...html.matchAll(/<img\b[^>]*>/gi)];
+        const list = [];
+        const clean = s => String(s || "")
+            .replace(/<[^>]+>/g, " ")
+            .replace(/&nbsp;|&#160;/gi, " ")
+            .replace(/&amp;/gi, "&")
+            .replace(/&quot;/gi, '"')
+            .replace(/&#39;|&apos;/gi, "'")
+            .replace(/\s+/g, " ")
+            .trim();
+
+        for (const m of imgs) {
+            const tag = m[0];
+
+            const attr = (source, name) => {
+                const re = new RegExp(
+                    "\\b" + name + "\\s*=\\s*[\"']([^\"']*)[\"']",
+                    "i"
+                );
+                return (source.match(re) || [])[1] || "";
+            };
+
+            const name = clean(attr(tag, "alt"));
+            const pic = (
+                attr(tag, "data-src") ||
+                attr(tag, "data-original") ||
+                attr(tag, "src")
+            ).trim();
+
+            if (!name || !pic || /努努影院|logo/i.test(name)) continue;
+
+            let href = "";
+            const anchorStart = html.lastIndexOf("<a", m.index);
+            const anchorEnd = html.lastIndexOf("</a>", m.index);
+
+            if (anchorStart >= 0 && anchorStart > anchorEnd) {
+                const anchorTag = html.slice(
+                    anchorStart,
+                    html.indexOf(">", anchorStart) + 1
+                );
+                href = attr(anchorTag, "href");
+            }
+
+            if (!href) continue;
+            if (/^(javascript:|#)/i.test(href)) continue;
+
+            const vodId = /^https?:\/\//i.test(href)
+                ? href
+                : "https://nnyy.in" +
+                    (href.startsWith("/") ? href : "/" + href);
+
+            if (!/\/\d+\.html(?:\?|$)/i.test(vodId)) continue;
+
+            const picUrl = /^https?:\/\//i.test(pic)
+                ? pic
+                : "https://nnyy.in" +
+                    (pic.startsWith("/") ? pic : "/" + pic);
+
+            if (list.some(v => v.vod_id === vodId)) continue;
+
+            list.push({
+                vod_id: vodId,
+                vod_name: name,
+                vod_pic: picUrl,
+                vod_remarks: ""
+            });
+        }
+
+        return list;
+    }
+
+    async searchContent(key, quick) {
+        const keyword = String(key || "").trim();
+        if (!keyword) return { list: [] };
+
+        const url = "https://nnyy.in/so?q=" +
+            encodeURIComponent(keyword);
+
+        try {
+            const res = await this.net.req(url);
+            const html = String(res.content || "");
+            return {
+                list: this.parseSearchList(html)
+            };
+        } catch (e) {
+            return { list: [] };
+        }
+    }
+
     async categoryContent(tid, pg) {
         const paths = {
             "1": "dianying",
@@ -211,8 +301,6 @@ export default class NNYy extends Spider {
             }
 
             const sourceMap = {};
-
-            // 每批最多请求6集，减少串行等待
             const batchSize = 6;
 
             for (let i = 0; i < episodes.length; i += batchSize) {
@@ -241,8 +329,6 @@ export default class NNYy extends Spider {
                         });
                     }
                 }
-
-                // 已经拿到线路时，不因后续空集阻塞
             }
 
             const playFrom = [];
