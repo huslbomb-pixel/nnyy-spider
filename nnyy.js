@@ -4,41 +4,41 @@ export default class NNYy extends Spider {
     homeContent(filter) {
         const years = [];
         for (let y = 2026; y >= 2011; y--) {
-            years.push({ name: String(y), value: String(y) });
+            years.push({ n: String(y), v: String(y) });
         }
-        years.push({ name: "2010以前", value: "2010" });
+        years.push({ n: "2010以前", v: "2010" });
 
         const countries = [
-            { name: "全部", value: "" },
-            { name: "中国大陆", value: "cn" },
-            { name: "中国香港", value: "hk" },
-            { name: "中国台湾", value: "tw" },
-            { name: "美国", value: "us" },
-            { name: "韩国", value: "kr" },
-            { name: "日本", value: "jp" },
-            { name: "英国", value: "gb" },
-            { name: "法国", value: "fr" },
-            { name: "印度", value: "in" }
+            { n: "全部", v: "" },
+            { n: "中国大陆", v: "cn" },
+            { n: "中国香港", v: "hk" },
+            { n: "中国台湾", v: "tw" },
+            { n: "美国", v: "us" },
+            { n: "韩国", v: "kr" },
+            { n: "日本", v: "jp" },
+            { n: "英国", v: "gb" },
+            { n: "法国", v: "fr" },
+            { n: "印度", v: "in" }
         ];
 
         const genres = [
-            { name: "全部", value: "" },
-            { name: "爱情", value: "ai-qing" },
-            { name: "喜剧", value: "xi-ju" },
-            { name: "动作", value: "dong-zuo" },
-            { name: "科幻", value: "ke-huan" },
-            { name: "悬疑", value: "xuan-yi" },
-            { name: "犯罪", value: "fan-zui" },
-            { name: "恐怖", value: "kong-bu" },
-            { name: "剧情", value: "ju-qing" },
-            { name: "动画", value: "dong-hua" },
-            { name: "搞笑", value: "gao-xiao" }
+            { n: "全部", v: "" },
+            { n: "爱情", v: "ai-qing" },
+            { n: "喜剧", v: "xi-ju" },
+            { n: "动作", v: "dong-zuo" },
+            { n: "科幻", v: "ke-huan" },
+            { n: "悬疑", v: "xuan-yi" },
+            { n: "犯罪", v: "fan-zui" },
+            { n: "恐怖", v: "kong-bu" },
+            { n: "剧情", v: "ju-qing" },
+            { n: "动画", v: "dong-hua" },
+            { n: "搞笑", v: "gao-xiao" }
         ];
 
         const sorts = [
-            { name: "时间排序", value: "" },
-            { name: "人气排序", value: "click" },
-            { name: "评分排序", value: "rating" }
+            { n: "时间排序", v: "" },
+            { n: "人气排序", v: "click" },
+            { n: "评分排序", v: "rating" }
         ];
 
         const makeFilters = () => [
@@ -47,7 +47,7 @@ export default class NNYy extends Spider {
             {
                 key: "year",
                 name: "年代",
-                value: [{ name: "全部", value: "" }, ...years]
+                value: [{ n: "全部", v: "" }, ...years]
             },
             { key: "ob", name: "排序", value: sorts }
         ];
