@@ -1,15 +1,70 @@
-
 import { Spider } from "catvod";
 
 export default class NNYy extends Spider {
-    homeContent() {
+    homeContent(filter) {
+        const years = [];
+        for (let y = 2026; y >= 2011; y--) {
+            years.push({ name: String(y), value: String(y) });
+        }
+        years.push({ name: "2010以前", value: "2010" });
+
+        const countries = [
+            { name: "全部", value: "" },
+            { name: "中国大陆", value: "cn" },
+            { name: "中国香港", value: "hk" },
+            { name: "中国台湾", value: "tw" },
+            { name: "美国", value: "us" },
+            { name: "韩国", value: "kr" },
+            { name: "日本", value: "jp" },
+            { name: "英国", value: "gb" },
+            { name: "法国", value: "fr" },
+            { name: "印度", value: "in" }
+        ];
+
+        const genres = [
+            { name: "全部", value: "" },
+            { name: "爱情", value: "ai-qing" },
+            { name: "喜剧", value: "xi-ju" },
+            { name: "动作", value: "dong-zuo" },
+            { name: "科幻", value: "ke-huan" },
+            { name: "悬疑", value: "xuan-yi" },
+            { name: "犯罪", value: "fan-zui" },
+            { name: "恐怖", value: "kong-bu" },
+            { name: "剧情", value: "ju-qing" },
+            { name: "动画", value: "dong-hua" },
+            { name: "搞笑", value: "gao-xiao" }
+        ];
+
+        const sorts = [
+            { name: "时间排序", value: "" },
+            { name: "人气排序", value: "click" },
+            { name: "评分排序", value: "rating" }
+        ];
+
+        const makeFilters = () => [
+            { key: "country", name: "地区", value: countries },
+            { key: "genre", name: "类型", value: genres },
+            {
+                key: "year",
+                name: "年代",
+                value: [{ name: "全部", value: "" }, ...years]
+            },
+            { key: "ob", name: "排序", value: sorts }
+        ];
+
         return {
             class: [
                 { type_id: "1", type_name: "电影" },
                 { type_id: "2", type_name: "电视剧" },
                 { type_id: "3", type_name: "动漫" },
                 { type_id: "4", type_name: "综艺" }
-            ]
+            ],
+            filters: {
+                "1": makeFilters(),
+                "2": makeFilters(),
+                "3": makeFilters(),
+                "4": makeFilters()
+            }
         };
     }
 
@@ -108,7 +163,7 @@ export default class NNYy extends Spider {
         }
     }
 
-    async categoryContent(tid, pg) {
+    async categoryContent(tid, pg, filter, extend) {
         const paths = {
             "1": "dianying",
             "2": "dianshiju",
@@ -118,8 +173,32 @@ export default class NNYy extends Spider {
 
         const path = paths[String(tid)] || "dianying";
         const page = Math.max(1, Number(pg) || 1);
+
+        const params = extend && typeof extend === "object"
+            ? extend
+            : {};
+
+        const query = [];
+
+        for (const key of ["country", "genre", "year", "ob"]) {
+            const value = params[key];
+
+            if (
+                value !== undefined &&
+                value !== null &&
+                String(value) !== ""
+            ) {
+                query.push(
+                    encodeURIComponent(key) +
+                    "=" +
+                    encodeURIComponent(String(value))
+                );
+            }
+        }
+
         const url = "https://nnyy.in/" + path +
-            (page > 1 ? "/page/" + page + "/" : "/");
+            (page > 1 ? "/page/" + page + "/" : "/") +
+            (query.length ? "?" + query.join("&") : "");
 
         const res = await this.net.req(url);
         const html = String(res.content || "");
@@ -238,7 +317,6 @@ export default class NNYy extends Spider {
         };
 
         if (/^\d+$/.test(s)) return Number(s);
-
         if (s === "十") return 10;
 
         if (s.includes("十")) {
@@ -269,7 +347,6 @@ export default class NNYy extends Spider {
             episodes.push({ slug, name });
         };
 
-        // 优先识别页面中真实的 ep_slug
         const slugMatches = html.matchAll(
             /<li\b[^>]*ep_slug\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/li>/gi
         );
@@ -282,7 +359,6 @@ export default class NNYy extends Spider {
 
         if (episodes.length) return episodes;
 
-        // 日期型综艺：20261226、20261225 等
         const liMatches = html.matchAll(
             /<li\b[^>]*>([\s\S]*?)<\/li>/gi
         );
@@ -299,7 +375,6 @@ export default class NNYy extends Spider {
 
         if (episodes.length) return episodes;
 
-        // 集数型综艺：第一集、第二集、第01集等
         const liMatches2 = html.matchAll(
             /<li\b[^>]*>([\s\S]*?)<\/li>/gi
         );
