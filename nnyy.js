@@ -165,7 +165,6 @@ export default class NNYy extends Spider {
                 ? "https://nnyy.in/nnimg2/" + num[1] + ".jpg"
                 : "";
 
-            // 获取正片和其他两个播放接口
             const episodes = {
                 zheng_pian: "正片",
                 other: "其他"
@@ -180,6 +179,7 @@ export default class NNYy extends Spider {
                     if (!item.play_data || !item.src_site) continue;
 
                     const source = item.src_site;
+
                     if (!sourceMap[source]) {
                         sourceMap[source] = [];
                     }
@@ -223,10 +223,19 @@ export default class NNYy extends Spider {
         return { list };
     }
 
-    async playContent(flag, id, vipFlags) {
+    async playerContent(flag, id, vipFlags) {
+        const url = String(id || "");
+
+        if (!/^https?:\/\/.+\.m3u8(?:$|\?)/i.test(url)) {
+            return {
+                parse: 1,
+                url: url
+            };
+        }
+
         return {
             parse: 0,
-            url: String(id),
+            url: url,
             header: {
                 "Referer": "https://nnyy.in/",
                 "User-Agent": "Mozilla/5.0"
