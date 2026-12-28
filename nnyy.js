@@ -109,27 +109,34 @@ export default class NNYy extends Spider {
             gszy: "GS",
             jszy: "JS",
             xlzy: "XL",
-            bdzy2: "BD"
+            bdzy2: "BD",
+            mdzy: "MD",
+            ikzy: "IK",
+            bfzy: "BF",
+            lzzy: "LZ",
+            ffzy: "FF",
+            snzy: "SN",
+            yhzy: "YH",
+            wjzy2: "WJ"
         };
+
+        const clean = s => String(s || "")
+            .replace(/<script[\s\S]*?<\/script>/gi, "")
+            .replace(/<style[\s\S]*?<\/style>/gi, "")
+            .replace(/<[^>]+>/g, " ")
+            .replace(/&nbsp;|&#160;/gi, " ")
+            .replace(/&amp;/gi, "&")
+            .replace(/&quot;/gi, '"')
+            .replace(/&#39;|&apos;/gi, "'")
+            .replace(/&lt;/gi, "<")
+            .replace(/&gt;/gi, ">")
+            .replace(/\s+/g, " ")
+            .trim();
 
         for (const id of ids) {
             const url = String(id);
             const res = await this.net.req(url);
             const html = String(res.content || "");
-
-            const clean = s => String(s || "")
-                .replace(/<script[\s\S]*?<\/script>/gi, "")
-                .replace(/<style[\s\S]*?<\/style>/gi, "")
-                .replace(/<[^>]+>/g, " ")
-                .replace(/&nbsp;|&#160;/gi, " ")
-                .replace(/&amp;/gi, "&")
-                .replace(/&quot;/gi, '"')
-                .replace(/&#39;|&apos;/gi, "'")
-                .replace(/&lt;/gi, "<")
-                .replace(/&gt;/gi, ">")
-                .replace(/\s+/g, " ")
-                .trim();
-
             const text = clean(html);
 
             const titleMatch = html.match(
@@ -165,15 +172,49 @@ export default class NNYy extends Spider {
                 ? "https://nnyy.in/nnimg2/" + num[1] + ".jpg"
                 : "";
 
-            const episodes = {
-                zheng_pian: "正片",
-                other: "其他"
-            };
+            const isTV = /\/dianshiju\//i.test(url);
+
+            let episodes = [];
+
+            if (isTV) {
+                const seen = new Set();
+                const liMatches = html.matchAll(
+                    /<li\b[^>]*ep_slug\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/li>/gi
+                );
+
+                for (const m of liMatches) {
+                    const slug = m[1].trim();
+                    const label = clean(m[2]);
+
+                    if (!slug || seen.has(slug)) continue;
+                    seen.add(slug);
+
+                    episodes.push({
+                        slug,
+                        name: label || slug
+                    });
+                }
+
+                // 页面未能解析出集数时，按已确认的接口格式尝试前30集
+                if (!episodes.length) {
+                    for (let i = 1; i <= 30; i++) {
+                        episodes.push({
+                            slug: "ep" + i,
+                            name: "第" + String(i).padStart(2, "0") + "集"
+                        });
+                    }
+                }
+            } else {
+                episodes = [
+                    { slug: "zheng_pian", name: "正片" },
+                    { slug: "other", name: "其他" }
+                ];
+            }
 
             const sourceMap = {};
 
-            for (const slug of Object.keys(episodes)) {
-                const plays = await this.getPlayData(url, slug);
+            for (const ep of episodes) {
+                const plays = await this.getPlayData(url, ep.slug);
 
                 for (const item of plays) {
                     if (!item.play_data || !item.src_site) continue;
@@ -185,7 +226,7 @@ export default class NNYy extends Spider {
                     }
 
                     sourceMap[source].push({
-                        name: episodes[slug],
+                        name: ep.name,
                         url: item.play_data
                     });
                 }
@@ -194,11 +235,11 @@ export default class NNYy extends Spider {
             const playFrom = [];
             const playUrl = [];
 
-            for (const source of Object.keys(sourceNames)) {
+            for (const source of Object.keys(sourceMap)) {
                 const eps = sourceMap[source];
                 if (!eps || !eps.length) continue;
 
-                playFrom.push(sourceNames[source]);
+                playFrom.push(sourceNames[source] || source.toUpperCase());
 
                 playUrl.push(
                     eps.map(ep => ep.name + "$" + ep.url).join("#")
